@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>人體器官地圖挑戰</title>
+<meta name="claude:search" content="點選人體地圖上的器官來回答生物題的問答遊戲，分小六、國三、高三三種難度，可限定器官系統、限時作答與複習錯題。">
+<style>
+:root{--bg:#eef2f7;--sf:#fff;--tx:#17233b;--mu:#56627a;--bd:#c9d2e0;--pr:#2b4a8b;--skin:#f4ded0;--ok:#15803d;--no:#c62828;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101828;--sf:#1b263b;--tx:#e8eefb;--mu:#a7b4cc;--bd:#3a4966;--pr:#5b80d6;--skin:#3b3440;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101828;--sf:#1b263b;--tx:#e8eefb;--mu:#a7b4cc;--bd:#3a4966;--pr:#5b80d6;--skin:#3b3440;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:620px;margin:auto;padding:12px}
+h1{margin:6px 0;font-size:1.6rem}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+button{font:inherit;color:var(--tx);background:var(--sf);border:1.5px solid var(--bd);border-radius:10px;padding:7px 12px;min-height:42px;cursor:pointer}
+button.on,button.main{background:var(--pr);border-color:var(--pr);color:#fff;font-weight:700}
+small,.mu{color:var(--mu);font-size:.82rem}
+svg{display:block;width:100%;height:58vh;min-height:360px;touch-action:manipulation}
+.org{cursor:pointer;outline:none}
+.org *{stroke:#17233b;stroke-width:1.2}
+.org .line{fill:none;stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}
+.org .fill{fill:var(--c)}
+.org:focus-visible,.org:hover{filter:brightness(1.18)}
+.org.pend{--c:#facc15!important;filter:drop-shadow(0 0 5px #facc15)}
+.org.ok{--c:#22c55e!important;filter:drop-shadow(0 0 6px #22c55e)}
+.org.no{--c:#ef4444!important}
+.off{opacity:.15;pointer-events:none}
+#fb{margin-top:8px;font-size:.9rem}
+.bar{height:5px;background:linear-gradient(90deg,#16a34a,#eab308);border-radius:3px;margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="setup">
+<h1>人體器官地圖挑戰</h1>
+<p class="mu">看題目，直接點人體地圖上的器官作答。畫面為正面示意圖，你看到的左邊是身體的右邊。</p>
+<div class="card" id="opts"></div>
+<p id="best" class="mu"></p>
+<button class="main" id="start" style="width:100%">開始挑戰</button>
+</section>
+<section id="game" hidden>
+<div class="row"><button id="quit">離開</button><button id="pause">暫停</button><button id="mute">音效：開</button><span id="hud" style="align-self:center;font-weight:700"></span></div>
+<div class="card"><small id="meta"></small><div id="q" style="font-weight:700;font-size:1.05rem"></div><div id="clue" class="mu"></div><div class="bar" id="bar"></div><div id="fb" aria-live="polite"></div>
+<div class="row" style="margin:8px 0 0"><button id="ok" class="main" hidden>確認送出</button><button id="next" class="main" hidden>下一題</button></div></div>
+<div class="row" id="zoom"></div>
+<div class="card" id="mapbox"></div>
+<div class="row" id="chips"></div>
+</section>
+<section id="result" hidden><div class="card" id="report"></div><div class="row"><button class="main" id="retry">只練錯題</button><button id="again">回到設定</button></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// id, 名稱, 系統, 顏色, 圖形（依繪製順序）
+const P=(d,c='fill')=>`<path class="${c}" d="${d}"/>`,E=(x,y,a,b)=>`<ellipse class="fill" cx="${x}" cy="${y}" rx="${a}" ry="${b}"/>`,L=(d,w)=>`<path d="${d}" class="line" style="stroke:var(--c);stroke-width:${w}px"/>`;
+const O=[
+['brain','大腦','n','#e58fa8',P('M148 82C140 35 175 18 202 20C240 18 268 45 252 82C235 90 220 72 200 78C180 84 160 94 148 82Z')],
+['cere','小腦','n','#b86b93',E(237,98,23,16)],
+['stem','腦幹','n','#d9a05b',P('M192 80H210L207 128H196Z')],
+['pit','腦垂腺','n','#f97316',E(180,95,8,8)],
+['trachea','氣管','r','#67c7d9',L('M200 130V212M200 208L172 232M200 208L228 232',13)],
+['thyroid','甲狀腺','n','#c084fc',P('M200 160C185 140 172 160 186 176C194 182 196 168 200 168C204 168 206 182 214 176C228 160 215 140 200 160Z')],
+['lung','肺','r','#f3a6a0',P('M178 188C140 190 112 250 116 305C140 292 165 300 184 298V205Z')+P('M222 188C260 190 288 250 284 305C260 292 235 300 216 298V205Z')],
+['eso','食道','d','#a3785f',L('M213 135C214 220 222 290 240 340',9)],
+['heart','心臟','r','#d9364c',P('M207 295C150 262 170 216 207 242C232 216 262 250 207 295Z')],
+['diaph','橫膈','r','#8d99ae',L('M112 327Q155 296 200 312Q245 296 288 327',8)],
+['liver','肝臟','d','#9c4a3c',P('M110 338C150 322 205 328 228 340C200 355 170 388 118 390Q104 365 110 338Z')],
+['gall','膽囊','d','#4d9a45',E(165,385,9,15)],
+['stomach','胃','d','#e8955a',P('M236 336C285 325 282 388 230 395C212 398 205 386 212 378C245 378 240 358 236 336Z')],
+['spleen','脾臟','r','#7b4f9d',E(289,357,12,24)],
+['panc','胰臟','d','#e5c04b',P('M172 408C190 396 245 402 270 394C275 410 220 418 180 422Z')],
+['adrenal','腎上腺','n','#ff8c42',P('M120 420L132 402L144 420Z')+P('M256 420L268 402L280 420Z')],
+['kidney','腎臟','u','#a63d57',P('M132 422C105 425 105 478 132 478C150 476 134 462 134 450C134 438 150 424 132 422Z')+P('M268 422C295 425 295 478 268 478C250 476 266 462 266 450C266 438 250 424 268 422Z')],
+['large','大腸','d','#c98768',L('M162 535V436H242V525Q240 552 205 553V572',19)],
+['small','小腸','d','#efb7a1',P('M177 455Q200 440 227 455Q238 475 224 490Q236 515 208 525Q178 535 176 505Q166 480 177 455Z')],
+['appx','闌尾','d','#e11d8d',L('M160 540Q146 548 150 566',8)],
+['bladder','膀胱','u','#e8d44d',E(195,592,25,19)]];
+// 題目：[答案, 類別, 題目, 解說]
+const Q={
+1:[['heart','功能','像幫浦一樣把血液送到全身','心臟規律收縮舒張，推動血液循環。'],['lung','功能','吸進氧氣、呼出二氧化碳的氣體交換場所','肺裡有許多肺泡，讓氣體交換。'],['brain','功能','負責思考、記憶和做決定','大腦是意識活動的中樞。'],['cere','功能','幫助身體保持平衡、動作協調','走鋼索、騎腳踏車都靠小腦協調。'],['stomach','功能','袋狀器官，會蠕動並分泌胃液分解食物','胃液含胃酸，能初步分解蛋白質。'],['small','功能','吸收養分的主要地方','小腸內壁的絨毛增加吸收面積。'],['large','功能','吸收剩下的水分，形成糞便','大腸主要吸收水分。'],['kidney','功能','過濾血液、製造尿液','腎臟有左右兩個。'],['bladder','功能','暫時儲存尿液','尿液存到一定量就會有尿意。'],['trachea','構造','空氣進入肺部前經過的管子，有軟骨環支撐','軟骨環讓氣管保持暢通。'],['eso','功能','把吞下的食物從咽送到胃','食道靠蠕動運送食物。'],['liver','構造','人體內最大的內臟器官，能解毒','肝臟位於右上腹。'],['diaph','功能','分隔胸腔與腹腔，上下移動幫助呼吸','吸氣時橫膈下降。'],['brain cere stem','構造','位在頭骨裡面、受頭骨保護的器官（任選一個）','大腦、小腦、腦幹合稱腦。'],['stem','功能','控制呼吸、心跳的「生命中樞」','腦幹受損會危及生命。'],['small','構造','全長約好幾公尺，是最長的消化管','成人小腸遠長於大腸。'],['lung','健康疾病','長期吸菸最直接傷害的器官','吸菸會提高肺癌風險。'],['appx','健康疾病','位在右下腹，發炎時常需開刀的小構造','俗稱的「盲腸炎」多半是闌尾炎。']],
+2:[['liver','功能','製造膽汁的器官','膽汁由肝臟製造、膽囊儲存。'],['gall','功能','儲存並濃縮膽汁','膽汁可乳化脂肪，本身不含消化酵素。'],['panc','調節','分泌胰島素和升糖素','兩者共同調節血糖。'],['pit','調節','分泌生長激素，並調控其他內分泌腺','腦垂腺位在腦的下方。'],['thyroid','調節','分泌的激素能促進新陳代謝，製造時需要碘','缺碘可能造成甲狀腺腫大。'],['adrenal','調節','緊急時分泌腎上腺素，讓心跳加快','位在腎臟上方。'],['stem','功能','咳嗽、打噴嚏、吞嚥等反射的中樞','腦幹掌管多種維生的反射。'],['cere','功能','喝醉走路搖搖晃晃，主要是哪裡受影響','酒精影響小腦的平衡協調。'],['brain','功能','「望梅止渴」這種制約反應一定要經過的部位','制約反應需要大腦參與。'],['small','功能','澱粉、蛋白質、脂質最後都在這裡分解完成','小腸有胰液、膽汁和腸液。'],['stomach','功能','蛋白質最先開始被化學消化的地方','胃蛋白酶在酸性環境作用。'],['panc','功能','分泌胰液送進小腸','胰液含多種消化酵素。'],['heart','構造','分成兩心房、兩心室','瓣膜防止血液倒流。'],['lung','構造','由大量肺泡組成、本身無法主動擴張','呼吸靠橫膈與肋間肌帶動。'],['kidney','調節','調節體內水分與鹽分恆定的排泄器官','透過尿量與尿液濃度調節。'],['liver','功能','把有毒的氨轉變成尿素','尿素再由腎臟排出。'],['panc adrenal','調節','分泌的激素能讓血糖上升（任一正確器官）','升糖素與腎上腺素都能升血糖。'],['diaph','功能','收縮時胸腔變大，使空氣進入肺','橫膈收縮會下降。']],
+3:[['kidney','構造','含有大量腎元，進行過濾、再吸收與分泌','每顆腎臟約有一百萬個腎元。'],['pit','調節','後葉釋出抗利尿激素（ADH）','ADH 由下視丘製造，經腦垂腺後葉釋放。'],['kidney','調節','分泌腎素，啟動血壓調節的連鎖反應','腎素－血管收縮素－醛固酮系統。'],['adrenal','調節','皮質分泌醛固酮，促進鈉離子再吸收','醛固酮作用於遠曲小管與集尿管。'],['kidney','調節','分泌紅血球生成素（EPO）','缺氧時 EPO 增加，刺激紅骨髓造血。'],['stem','功能','延腦所在處，是心跳與呼吸的調節中樞','延腦屬於腦幹。'],['heart','構造','具有竇房結，能自行產生節律','竇房結是天然節律點。'],['spleen','功能','過濾血液、清除老化紅血球的淋巴器官','脾臟也儲存部分血球。'],['liver','功能','血糖過高時合成肝糖儲存的主要內臟','胰島素促進肝糖合成。'],['liver','功能','合成白蛋白與多種凝血因子','血漿蛋白大多由肝臟合成。'],['panc','功能','分泌胰蛋白酶原與碳酸氫根離子','碳酸氫根可中和胃酸。'],['small','功能','腸激酶把胰蛋白酶原活化的場所','腸激酶由十二指腸黏膜產生。'],['stomach','構造','壁細胞分泌鹽酸與內在因子','內在因子幫助吸收維生素 B12。'],['thyroid','調節','濾泡旁細胞分泌降鈣素','降鈣素可降低血鈣。'],['cere','功能','比對動作指令與實際姿勢，修正肌肉運動','小腦協調隨意運動。'],['brain','功能','胼胝體連接其左右兩半球','胼胝體是神經纖維束。'],['large','功能','大量共生菌在此合成維生素 K','腸道菌可提供部分維生素 K。'],['lung','調節','血管收縮素 I 主要在此轉變為血管收縮素 II','肺微血管內皮富含轉換酶（ACE）。']]};
+const LV={1:['小六',1],2:['國三',1.25],3:['高三',1.5]},SC={all:'全身',n:'神經內分泌',r:'呼吸循環',d:'消化',u:'泌尿'};
+const S={diff:1,scope:'all',count:12,time:20,two:0,mute:0};
+const OPT=[['diff','難度',[[1,'小六'],[2,'國三'],[3,'高三']]],['scope','範圍',Object.entries(SC)],['count','題數',[[8,'8 題'],[12,'12 題'],[99,'全部']]],['time','每題時間',[[0,'不限時'],[30,'30 秒'],[20,'20 秒'],[12,'12 秒']]],['two','防誤觸（點兩段確認）',[[0,'關'],[1,'開']]]];
+const sh=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const org=id=>O.find(o=>o[0]===id),inScope=id=>S.scope==='all'||org(id)[2]===S.scope;
+const pool=()=>Q[S.diff].filter(c=>c[0].split(' ').some(inScope));
+const key=()=>`organ_best_${S.diff}_${S.scope}`;
+const best=()=>{try{return +localStorage.getItem(key())||0}catch(e){return 0}};
+function setup(){
+ $('opts').innerHTML=OPT.map(([k,t,v])=>`<b>${t}</b><div class="row">${v.map(([x,n])=>`<button data-k="${k}" data-v="${x}" class="${S[k]==x?'on':''}" aria-pressed="${S[k]==x}">${n}</button>`).join('')}</div>`).join('');
+ $('best').textContent=`本範圍共 ${pool().length} 題，最高分 ${best()} 分`;
+ show('setup')}
+const show=id=>['setup','game','result'].forEach(s=>$(s).hidden=s!==id);
+$('opts').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k,v=b.dataset.v;S[k]=k==='scope'?v:+v;setup()};
+let G,timer,ac;
+function beep(f){if(S.mute)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.14)}catch(e){}}
+function start(deck,retry){
+ G={deck:deck?sh(deck):sh(pool()).slice(0,S.count),i:0,score:0,combo:0,max:0,right:0,miss:[],cats:{},retry};
+ $('mapbox').innerHTML=`<svg viewBox="60 0 280 630" aria-label="人體器官地圖"><g fill="var(--skin)"><circle cx="200" cy="75" r="68"/><path d="M178 130H222V158Q310 165 320 230L338 430H310L295 290L292 480Q305 545 300 630H100Q95 545 108 480L105 290L90 430H62L80 230Q90 165 178 158Z"/></g>${O.map(o=>`<g class="org ${inScope(o[0])?'':'off'}" data-id="${o[0]}" style="--c:${o[3]}" tabindex="${inScope(o[0])?0:-1}" role="button" aria-label="${o[1]}">${o[4]}</g>`).join('')}</svg>`;
+ $('chips').innerHTML='<small style="width:100%">小器官快捷鍵</small>'+['pit','gall','adrenal','appx'].filter(inScope).map(i=>`<button data-id="${i}">${org(i)[1]}</button>`).join('');
+ zoom('60 0 280 630');show('game');ask()}
+const Z=[['全身','60 0 280 630'],['頭頸','120 10 160 185'],['胸腔','90 130 220 220'],['腹腔','85 310 230 300']];
+$('zoom').innerHTML=Z.map(([n,v])=>`<button data-v="${v}">${n}</button>`).join('');
+function zoom(v){const s=$('mapbox').firstChild;if(s)s.setAttribute('viewBox',v);[...$('zoom').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+$('zoom').onclick=e=>e.target.dataset.v&&zoom(e.target.dataset.v);
+function ask(){
+ const c=G.deck[G.i];G.done=false;G.pend=null;G.paused=false;G.left=S.time;$('pause').textContent='暫停';
+ document.querySelectorAll('.org').forEach(g=>g.classList.remove('ok','no','pend'));
+ $('meta').textContent=`${LV[S.diff][0]}・${c[1]}・第 ${G.i+1}/${G.deck.length} 題`;
+ $('q').textContent=c[2];$('clue').textContent='';$('fb').textContent='';$('ok').hidden=$('next').hidden=true;hud();
+ clearInterval(timer);$('bar').style.width='100%';$('bar').hidden=!S.time;
+ if(S.time)timer=setInterval(()=>{if(G.paused)return;G.left-=.1;$('bar').style.width=Math.max(0,G.left/S.time*100)+'%';if(G.left<=0)answer(null)},100)}
+function hud(){$('hud').textContent=`${G.score} 分${G.combo>1?`・連對 ${G.combo}`:''}`}
+const el=id=>document.querySelector(`.org[data-id="${id}"]`);
+function pick(id){
+ if(!id||G.done||G.paused||!inScope(id))return;
+ if(!S.two||G.pend===id)return answer(id);
+ G.pend=id;document.querySelectorAll('.org').forEach(g=>g.classList.toggle('pend',g.dataset.id===id));
+ $('ok').hidden=false;$('fb').textContent=`已選：${org(id)[1]}`;beep(500)}
+function answer(id){
+ G.done=true;clearInterval(timer);$('ok').hidden=true;$('next').hidden=false;
+ const c=G.deck[G.i],ans=c[0].split(' ').filter(inScope),names=ans.map(a=>org(a)[1]).join('或'),good=ans.includes(id);
+ document.querySelectorAll('.org').forEach(g=>g.classList.remove('pend'));
+ const t=G.cats[c[1]]||(G.cats[c[1]]=[0,0]);t[1]++;
+ let head;
+ if(good){t[0]++;G.right++;G.combo++;G.max=Math.max(G.max,G.combo);
+  const gain=Math.round((100+Math.min(G.combo-1,5)*20+Math.round((S.time?G.left/S.time:.6)*50))*LV[S.diff][1]);G.score+=gain;head=`✅ 答對，+${gain} 分`;beep(880)}
+ else{G.combo=0;G.miss.push([c,id?org(id)[1]:'逾時',names]);if(id)el(id).classList.add('no');head=`❌ ${id?'你點了'+org(id)[1]:'時間到'}，正確答案是${names}`;beep(220)}
+ ans.forEach(a=>el(a).classList.add('ok'));
+ $('fb').innerHTML=`<b>${head}</b><br>${c[3]}`;hud()}
+function finish(){
+ clearInterval(timer);const prev=best();if(!G.retry&&G.score>prev)try{localStorage.setItem(key(),G.score)}catch(e){}
+ $('report').innerHTML=`<h1>${G.score} 分</h1><p>答對 ${G.right}/${G.deck.length}，最高連對 ${G.max}${!G.retry&&G.score>prev?'，刷新紀錄！':''}</p><p>${Object.entries(G.cats).map(([k,v])=>`${k} ${v[0]}/${v[1]}`).join('　')}</p>`+(G.miss.length?'<b>錯題複習</b>'+G.miss.map(([c,y,a])=>`<p>${c[2]}<br><small>你的答案：${y}　正解：${a}。${c[3]}</small></p>`).join(''):'<p>全部答對！</p>');
+ $('retry').hidden=!G.miss.length;show('result')}
+$('mapbox').onclick=e=>pick(e.target.closest('.org')?.dataset.id);
+$('mapbox').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e.target.dataset.id)}};
+$('chips').onclick=e=>pick(e.target.dataset.id);
+$('ok').onclick=()=>G.pend&&!G.paused&&answer(G.pend);
+$('next').onclick=()=>++G.i<G.deck.length?ask():finish();
+$('pause').onclick=()=>{G.paused=!G.paused;$('pause').textContent=G.paused?'繼續':'暫停';$('q').style.visibility=G.paused?'hidden':''};
+$('mute').onclick=()=>{S.mute^=1;$('mute').textContent='音效：'+(S.mute?'關':'開')};
+$('quit').onclick=()=>{clearInterval(timer);setup()};
+$('start').onclick=()=>pool().length&&start();
+$('retry').onclick=()=>start(G.miss.map(m=>m[0]),true);
+$('again').onclick=setup;
+setup();
+</script>
+</body>
+</html>
